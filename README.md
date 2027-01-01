@@ -6,6 +6,7 @@
 [![MCP Compliant](https://img.shields.io/badge/MCP-2024--11--05-purple.svg)](https://modelcontextprotocol.io)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Support on Ko-fi](https://img.shields.io/badge/Support%20on-Ko--fi-ff5e5b.svg)](https://ko-fi.com/johannschiffer)
+[![johannschiffer/pgsafe-mcp MCP server](https://glama.ai/mcp/servers/johannschiffer/pgsafe-mcp/badges/score.svg)](https://glama.ai/mcp/servers/johannschiffer/pgsafe-mcp)
 
 <a href="https://glama.ai/mcp/servers/@johannschiffer/pgsafe-mcp">
   <img width="380" height="200" src="https://glama.ai/mcp/servers/@johannschiffer/pgsafe-mcp/badge" alt="pgsafe-mcp MCP server" />
@@ -66,7 +67,7 @@ pip install "pgsafe-mcp[postgres]"
 ## Core Capabilities
 
 1. **Lexer-Aware Read-Only SQL Guard:** Tokenizes SQL comments and string/dollar-quoted literals before validating statement boundaries, blocking `DROP`, `TRUNCATE`, `DELETE`, `UPDATE`, `INSERT`, `ALTER`, `COPY`, `VACUUM`, `ATTACH`, `EXPLAIN ANALYZE`, and semicolon chaining.
-2. **Engine-Level Read-Only Enforcement:** Configures PostgreSQL sessions with `SET default_transaction_read_only = on` and SQLite connections with `?mode=ro` plus `sqlite3.Connection.set_authorizer`.
+2. **Engine-Level Read-Only Enforcement:** Re-asserts `SET SESSION CHARACTERISTICS AS TRANSACTION READ ONLY` and wraps every PostgreSQL query in an explicit `BEGIN TRANSACTION READ ONLY` / `ROLLBACK` transaction. SQLite connections use `?mode=ro` plus `sqlite3.Connection.set_authorizer`. As defense in depth, connect with a dedicated PostgreSQL role granted only `CONNECT`, `USAGE`, and `SELECT` privileges (no write, large-object, or sequence-modification rights).
 3. **Top-Level Row Limit Enforcement:** Applies `LIMIT` bounds to outer `SELECT` and `WITH` queries without corrupting `PRAGMA`, `EXPLAIN`, `OFFSET`, or trailing SQL comments.
 4. **Live PII Redaction:** Masks emails, payment card numbers, phone numbers, password hashes, and sensitive column values before returning rows to the LLM context.
 5. **SQLite Dry-Run Mutation Harness:** Simulates single-statement `INSERT`, `UPDATE`, or `DELETE` changes inside an immediate transaction with authorizer restrictions and automatic `ROLLBACK`.

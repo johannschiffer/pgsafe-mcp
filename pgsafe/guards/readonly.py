@@ -45,11 +45,16 @@ BLOCKED_KEYWORDS = [
     "PG_RELOAD_CONF",
     "PG_ROTATE_LOGFILE",
     "PG_CREATE_RESTORE_POINT",
+    "TS_STAT",
+    "TS_REWRITE",
+    "PG_NOTIFY",
 ]
 
 _BLOCKED_PATTERNS = [
     ("LO_*", re.compile(r"\bLO_[A-Z_]+\b", re.IGNORECASE)),
     ("PG_ADVISORY_*", re.compile(r"\bPG_(?:TRY_)?ADVISORY_[A-Z_]+\b", re.IGNORECASE)),
+    ("QUERY_TO_XML*", re.compile(r"\bQUERY_TO_XML[A-Z_]*\b", re.IGNORECASE)),
+    ("DBLINK_*", re.compile(r"\bDBLINK_[A-Z_]+\b", re.IGNORECASE)),
 ]
 
 COMPILED_BLOCKED = [(kw, re.compile(rf"\b{kw}\b", re.IGNORECASE)) for kw in BLOCKED_KEYWORDS]

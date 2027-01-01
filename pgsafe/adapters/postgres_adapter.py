@@ -88,12 +88,26 @@ class PostgresAdapter(BaseAdapter):
 
     def execute_read_only(self, sql: str) -> Tuple[List[str], List[List[Any]]]:
         conn = self.connect()
+        in_tx = False
         try:
             with conn.cursor() as cur:
+                # Re-assert read-only session and transaction state before every query.
+                cur.execute("SET SESSION CHARACTERISTICS AS TRANSACTION READ ONLY")
+                cur.execute("BEGIN TRANSACTION READ ONLY")
+                in_tx = True
                 cur.execute(sql)
                 columns = [desc[0] for desc in cur.description] if cur.description else []
                 rows = [list(r) for r in cur.fetchall()] if cur.description else []
+                cur.execute("ROLLBACK")
+                in_tx = False
                 return columns, rows
         except Exception:
-            self._safe_rollback()
+            if in_tx:
+                try:
+                    with conn.cursor() as cur:
+                        cur.execute("ROLLBACK")
+                except Exception:
+                    self._safe_rollback()
+            else:
+                self._safe_rollback()
             raise

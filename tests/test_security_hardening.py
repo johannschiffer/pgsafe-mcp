@@ -89,3 +89,83 @@ def test_guard_blocks_side_effect_selects_and_allows_benign_functions():
         "SELECT * FROM t WHERE do = 1",
     ):
         assert ReadOnlyGuard.validate(sql)[0] is True, sql
+
+
+def test_guard_blocks_sql_evaluating_functions_and_notify():
+    blocked = (
+        "SELECT ts_stat('SELECT set_config(''default_transaction_read_only'',''off'',false)::tsvector') AS r",
+        "SELECT ts_stat('SELECT lo_from_bytea(4242, convert_to(''written by safe_query'',''UTF8''))::text::tsvector') AS r",
+        "SELECT ts_rewrite('a'::tsvector, 'SELECT 1')",
+        "SELECT query_to_xml('SELECT 1', true, false, '')",
+        "SELECT query_to_xml_and_xmlschema('SELECT 1', true, false, '')",
+        "SELECT dblink_exec('dbname=test', 'DELETE FROM users')",
+        "SELECT pg_notify('ch', 'payload')",
+    )
+    for sql in blocked:
+        is_safe, reason = ReadOnlyGuard.validate(sql)
+        assert is_safe is False, sql
+        assert "Blocked keyword" in reason
+
+
+def test_postgres_adapter_reasserts_readonly_transaction_every_query(monkeypatch):
+    from pgsafe.adapters.postgres_adapter import PostgresAdapter
+
+    executed = []
+    fail_on_sql = {"should_fail": False}
+
+    class FakeCursor:
+        def __init__(self):
+            self.description = None
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, exc_type, exc, tb):
+            return False
+
+        def execute(self, sql):
+            executed.append(sql)
+            if fail_on_sql["should_fail"] and sql == "SELECT boom":
+                raise RuntimeError("boom")
+            if sql == "SELECT 1":
+                self.description = [("num",)]
+            else:
+                self.description = None
+
+        def fetchall(self):
+            return [(1,)]
+
+    class FakeConn:
+        def cursor(self):
+            return FakeCursor()
+
+        def rollback(self):
+            executed.append("CONN_ROLLBACK")
+
+    adapter = PostgresAdapter("postgresql://readonly@localhost/test")
+    monkeypatch.setattr(adapter, "connect", lambda: FakeConn())
+
+    cols, rows = adapter.execute_read_only("SELECT 1")
+    assert cols == ["num"]
+    assert rows == [[1]]
+    assert executed == [
+        "SET SESSION CHARACTERISTICS AS TRANSACTION READ ONLY",
+        "BEGIN TRANSACTION READ ONLY",
+        "SELECT 1",
+        "ROLLBACK",
+    ]
+
+    executed.clear()
+    fail_on_sql["should_fail"] = True
+    try:
+        adapter.execute_read_only("SELECT boom")
+        raise AssertionError("Expected RuntimeError")
+    except RuntimeError as exc:
+        assert str(exc) == "boom"
+
+    assert executed == [
+        "SET SESSION CHARACTERISTICS AS TRANSACTION READ ONLY",
+        "BEGIN TRANSACTION READ ONLY",
+        "SELECT boom",
+        "ROLLBACK",
+    ]
